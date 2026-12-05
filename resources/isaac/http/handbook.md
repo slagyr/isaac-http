@@ -339,6 +339,44 @@ holding its scope and read the status code.
   status (401/403) regardless of which layer produced it, so a door with
   bespoke verification is covered automatically; see Burst control, above.
 
+## Public routes
+
+**What it is.** A route may answer requests before the client has a credential,
+for example a browser's page shell or static assets before sign-in. This needs
+**both** the module's declaration and the operator's permission. A module
+contributes `:public true` in its `:isaac.http/route` entry (alongside its
+`:method`, `:path`, `:handler`, and optional `:scope`). This makes the route
+*eligible*, not open. The operator then adds that exact declared path to the
+set at `:http :public` in config:
+
+```edn
+{:http {:public #{"/lido/public/*"}}}
+```
+
+A listed path whose route is not declared public stays behind its scope; a
+declared route not listed here also stays protected. The path is the route's
+pattern (including a trailing `*` or `:parameter`), **not** a URL matched by
+that pattern. An opened route bypasses credential checks and receives no
+`:isaac/principal`, even if the caller presents a bearer. Its handler may
+still apply its own rules. Burst throttling still runs, and every request
+still logs `:http/request` with `:public true` for an opened route. Removing
+the path from config closes it on reload, without restarting. Built-in
+`/status` is unchanged and cannot be opened this way.
+
+**How to verify.** On server startup and each config reload, `isaac logs server`
+shows a `:http/public-route` info entry with `:path` for each door
+actually open (both halves agreed). Check `isaac modules show <id>` for the
+module's route declaration; `isaac config validate` checks your list.
+
+### Troubleshooting
+
+- **A path listed in `http.public` still answers 401.** Check that its loaded
+  module declares that *same path* with `:public true`. Listing alone cannot
+  open it. `isaac config validate` warns on stderr, naming `http.public` and
+  the offending path, but exits 0 so you can correct it without breaking
+  other config checks. Verify the new `:http/public-route` startup/reload log
+  after fixing the declaration and list.
+
 ## Health and server logs
 
 **What it is.** `GET /status` is a built-in, unscoped-by-default route

@@ -22,7 +22,10 @@
                                                        :schema  {:method  {:type :keyword :validations [:present?]}
                                                                  :path    {:type :string :validations [:present?]}
                                                                  :handler {:type :symbol :validations [:present?]}
-                                                                 :scope   {:type :keyword}}}}}}
+                                                                 :scope   {:type :keyword}
+                                                                 :public  {:type :boolean}}}}}}
+
+ :isaac.config/component {:http-public {:path [:http] :factory isaac.http.public/create-observer}}
 
  :isaac/component {:server-runtime {:namespace isaac.http.component.runtime}
                    :http           {:namespace isaac.http.component.http}}
@@ -33,13 +36,15 @@
 
  :isaac.config/check
  {:http-principals {:fn isaac.http.auth/validate-principals}
-  :http-identity   {:fn isaac.http.auth/validate-identity-rules}}
+  :http-identity   {:fn isaac.http.auth/validate-identity-rules}
+  :http-public     {:fn isaac.http.routes/validate-public-paths}}
 
  :isaac.config/schema
  {:http {:schema {:name        :http
                     :type        :map
                     :description "HTTP server configuration"
-                    :schema      {:auth       {:type        :map
+                    :schema      {:public     {:type :any :description "Operator-opened route paths; only routes declared :public true are opened"}
+                                  :auth       {:type        :map
                                                :description "Server-wide inbound auth configuration"
                                                :schema      {:token {:type        :string
                                                                      :description "Bearer token for inbound HTTP requests"}

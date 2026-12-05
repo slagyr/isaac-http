@@ -15,7 +15,6 @@ Feature: Public routes, opened by the operator
   logs every public route it opens, at startup and on each config reload, so
   the open doors are always visible (isaac-tg7n).
 
-  @wip
   Scenario: an opened public route answers without credentials and is logged as public
     Given config:
       | http.host   | 0.0.0.0             |
@@ -29,7 +28,6 @@ Feature: Public routes, opened by the operator
       | event         | uri            | public |
       | :http/request | /fixture/shell | true   |
 
-  @wip
   Scenario: a declared-public route the operator has not opened still requires its scope
     Given config:
       | http.host | 0.0.0.0 |
@@ -41,7 +39,6 @@ Feature: Public routes, opened by the operator
     When the client sends GET "/fixture/lobby" with header "Authorization: Bearer ci-secret"
     Then the response status is 403
 
-  @wip
   Scenario: the operator cannot open a route its module did not declare public
     Given config:
       | http.host   | 0.0.0.0             |
@@ -52,7 +49,6 @@ Feature: Public routes, opened by the operator
     When the client sends GET "/fixture/vault"
     Then the response status is 401
 
-  @wip
   Scenario: the server logs each public route it opens, at startup and on reload
     Given config:
       | http.host   | 0.0.0.0             |
@@ -71,7 +67,6 @@ Feature: Public routes, opened by the operator
       | event              | path           |
       | :http/public-route | /fixture/porch |
 
-  @wip
   Scenario: removing a path from the public list closes the door without a restart
     Given config:
       | http.host   | 0.0.0.0             |
@@ -87,7 +82,6 @@ Feature: Public routes, opened by the operator
     And the client sends GET "/fixture/shell"
     Then the response status is 401
 
-  @wip
   Scenario: config validate warns about a public path that no route declares public
     Given config:
       | http.public | #{"/fixture/nowhere"} |

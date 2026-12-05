@@ -48,6 +48,26 @@
                 :body   (assoc request :config {:mode :test} :route-params {:* "bibelot"})}
                (sut/handler opts request))))
 
+  (it "opens a wildcard only by its declared path, not by the concrete request URI"
+    (sut/register-route-entry! {:method :get :path "/shell/*" :handler 'isaac.http.routes-spec/exact-handler
+                                :scope :lido :public true})
+    (should= #{"/shell/*"} (sut/open-public-paths {:http {:public #{"/shell/*" "/status"}}}))
+    (should= true (:public (sut/matched-route {:request-method :get :uri "/shell/style.css"})))
+    (should= :* (sut/required-scope {:request-method :get :uri "/status"})))
+
+  (it "keeps a replaced route private when its replacement is not public"
+    (sut/register-route-entry! {:method :get :path "/shell" :handler 'isaac.http.routes-spec/exact-handler
+                                :public true})
+    (sut/register-route-entry! {:method :get :path "/shell" :handler 'isaac.http.routes-spec/exact-handler})
+    (should= #{} (sut/open-public-paths {:http {:public #{"/shell"}}})))
+
+  (it "warns only for listed paths without a public module declaration"
+    (should= {:warnings [{:key "http.public" :value "/vault is not declared public"}]}
+             (sut/validate-public-paths
+               {:config {:http {:public #{"/shell/*" "/vault"}}}
+                :module-index {:shell {:manifest {:isaac.http/route [{:path "/shell/*" :public true}
+                                                                     {:path "/vault"}]}}}})))
+
   (it "returns 404 for unknown paths"
     (let [response (sut/handler {:request-method :get :uri "/unknown"})]
       (should= 404 (:status response))))

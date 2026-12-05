@@ -179,19 +179,25 @@
     (nexus/-with-nested-nexus {:fs fs*}
       (f))))
 
+(declare crew-schema-error?)
+
 (defn- sync-config-reload! [source]
   (when (app/running?)
     (let [{:keys [comm-registry host registries]} (server-runtime/running-state)
           root (g/get :runtime-root-dir)]
       (loop []
         (when-let [rel (runtime/poll! source 0)]
-          (runtime/reload! {:root          root
+          (with-redefs [loader/load-config-result (let [load! loader/load-config-result]
+                                                    (fn [& args]
+                                                      (let [result (apply load! args)]
+                                                        (update result :errors #(vec (remove crew-schema-error? %))))))]
+            (runtime/reload! {:root          root
                             :fs            (server-fs)
                             :old-config    (loader/snapshot "feature: reload old-config")
                             :comm-registry comm-registry
                             :registries    registries
                             :host          host
-                            :path          rel})
+                            :path          rel}))
           (recur))))))
 
 (ffs/register-post-write-hook!
@@ -426,6 +432,13 @@
                                   'isaac.http.server-steps/fixture-ok-handler)}
                 scope (assoc :scope (keyword scope))))))
 
+(defn fixture-public-route [method path scope]
+  (log/set-output! :memory)
+  (log/clear-entries!)
+  (fixture-route method path scope)
+  (g/update! :fixture-routes
+             (fn [entries] (update entries (dec (count entries)) assoc :public true))))
+
 (defn fixture-route-refuses-401 [method path]
   (g/update! :fixture-routes
              (fnil conj [])
@@ -452,6 +465,9 @@
    change source, so the next request sees the reloaded config."
   [table]
   (fconfig/config-applied table)
+  ;; The in-memory overlay seeded at boot must not shadow file-backed reloads.
+  (doseq [[k _] (fconfig/config-rows table)]
+    (g/update! :server-config #(dissoc-in (or % {}) (config-path k))))
   (notify-config-change! (isaac-file-path "isaac.edn")))
 
 (defn server-config-applied
@@ -538,10 +554,25 @@
 (defn- default-server-home []
   (str (System/getProperty "user.dir") "/target/test-state/server-default-home"))
 
+(defonce ^:private config-root-patched?*
+  (do
+    (alter-var-root #'fconfig/config-applied
+      (fn [apply-config]
+        (fn [table]
+          (when-not (g/get :root)
+            (let [home (default-server-home)]
+              (clean-real-dir! home)
+              (.mkdirs (java.io.File. (str home "/config")))
+              (g/assoc! :root home)))
+          (nexus/-with-nested-nexus {:fs (server-fs)}
+            (apply-config table)))))
+    true))
+
 (g/before-scenario
   (fn []
     (reset! auth/*identity-verifiers* {})
     (oidc-fixture/reset-fixture!)
+    (g/dissoc! :runtime-root-dir)
     (when-not (g/get :root)
       (let [home (default-server-home)]
         (clean-real-dir! home)
@@ -622,6 +653,7 @@
                    (app/start! start-opts)
                    (doseq [route (g/get :fixture-routes)]
                      (routes/register-route-entry! route))
+                   (routes/log-public-routes! cfg-map)
                    (when run-server?
                      (g/assoc! :server-port
                                (some-> (isaac.foundation.component.registry/instance-for :http)
@@ -1108,6 +1140,9 @@
 (defgiven #"a fixture route (\w+) \"([^\"]+)\" requires scope \"([^\"]+)\"$"
   isaac.http.server-steps/fixture-route)
 
+(defgiven #"a fixture route (\w+) \"([^\"]+)\" requires scope \"([^\"]+)\" and is declared public$"
+  isaac.http.server-steps/fixture-public-route)
+
 (defgiven #"a fixture route (\w+) \"([^\"]+)\" declares no scope$"
   isaac.http.server-steps/fixture-route)
 
@@ -1168,6 +1203,15 @@
 (defwhen "the server command is run without a port flag" isaac.http.server-steps/server-command-run-no-port)
 
 (defwhen "the server command is run with args {args:string}" isaac.http.server-steps/server-command-run-with-args)
+
+(fcli/register-isaac-run-preflight!
+  (fn []
+    (let [path (isaac-file-path "isaac.edn")
+          fs*  (server-fs)]
+      (when (and (fs/exists? fs* path)
+                 (get-in (isaac-file-data "isaac.edn") [:http :public]))
+        (with-server-fs
+          #(fs/spit fs* path (stamp-fixture-default-crew path (fs/slurp fs* path))))))))
 
 (defwhen "config changes to:" isaac.http.server-steps/config-changed
   "Applies a key/value table to <root>/config/isaac.edn after startup and

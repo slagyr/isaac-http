@@ -77,13 +77,18 @@
   (let [warned-auth* (atom ::none)]
     (fn [request]
       (let [cfg        (request-cfg opts)
+            route      (routes/matched-route request)
+            public?    (and (:public route)
+                            (contains? (get-in cfg [:http :public] #{})
+                                       (or (:uri route) (:uri request))))
             auth-cfg   (get-in cfg [:http :auth])
             principals (auth/principals cfg)
             bearer     (bearer-token request)
-            oidc-hit   (oidc-identity cfg bearer)
-            principal  (or (when (and oidc-hit (not (:reason oidc-hit))) oidc-hit)
-                           (auth/authenticate cfg bearer)
-                           (verified-identity request))
+            oidc-hit   (when-not public? (oidc-identity cfg bearer))
+            principal  (when-not public?
+                         (or (when (and oidc-hit (not (:reason oidc-hit))) oidc-hit)
+                             (auth/authenticate cfg bearer)
+                             (verified-identity request)))
             scope      (routes/required-scope request)
             ;; A presented bearer is always adjudicated: a server with no auth
             ;; configured still refuses a credential it cannot place rather
@@ -92,9 +97,9 @@
                            (seq principals)
                            (identity-declared? cfg)
                            (seq bearer))
-            remembered (when (and (nil? principal) (seq bearer))
+            remembered (when (and (not public?) (nil? principal) (seq bearer))
                         (audit/remembered-name (auth/sha256 bearer)))
-            reason     (when auth-on?
+            reason     (when (and auth-on? (not public?))
                          (cond
                            (and oidc-hit (:reason oidc-hit) (nil? principal)) (:reason oidc-hit)
                            (and principal (auth/expired? (:expires principal))) :expired
@@ -102,16 +107,21 @@
                            (nil? principal) :unknown
                            (not (auth/authorized? principal scope)) :scope))
             status     (when reason (if (= :scope reason) 403 401))]
-        (when (and (some :legacy? (vals principals)) (not= auth-cfg @warned-auth*))
+        (when (and (not public?) (some :legacy? (vals principals)) (not= auth-cfg @warned-auth*))
           (reset! warned-auth* auth-cfg)
           (log/warn :auth/legacy-token))
-        (if-not reason
+        (if (or public? (nil? reason))
           (do
-            (audit/remember-principal! principal)
-            (audit/record-use! cfg (or (nexus/get :root) (:root cfg) (:root opts)) principal)
-            (let [identity (some-> principal (select-keys [:name :scopes]))
-                  response (invoke-handler handler (cond-> request identity (assoc :isaac/principal identity)))]
-              (cond-> response identity (assoc :isaac/principal identity))))
+            (when-not public?
+              (audit/remember-principal! principal)
+              (audit/record-use! cfg (or (nexus/get :root) (:root cfg) (:root opts)) principal))
+            (let [identity (when-not public? (some-> principal (select-keys [:name :scopes])))
+                  response (invoke-handler handler (cond-> request
+                                                     identity (assoc :isaac/principal identity)
+                                                     public? (assoc :isaac.http/public true)))]
+              (cond-> response
+                identity (assoc :isaac/principal identity)
+                public? (assoc :isaac.http/public true))))
           (do
             (log/warn :auth/refused :principal (or (:name principal) remembered) :reason reason :uri (:uri request))
             (audit/note-refusal! cfg principal reason remembered)
@@ -151,7 +161,7 @@
               principal (or (get-in response [:isaac/principal :name])
                             (get-in request [:isaac/principal :name]))]
           (log/info :http/request :method method :uri uri :status (:status response) :ms ms :client client
-                    :principal principal)
+                    :principal principal :public (:isaac.http/public response))
           (log/debug :server/response-sent :method method :uri uri :status (:status response) :ms ms :client client)
           response)
         (catch Exception e

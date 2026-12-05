@@ -3,7 +3,9 @@
   (:refer-clojure :exclude [error-handler])
   (:require
     [c3kit.apron.util :as util]
-    [clout.core :as clout]))
+    [clout.core :as clout]
+    [clojure.set :as set]
+    [isaac.foundation.logger :as log]))
 
 ;; The registry holds two collections. Exact routes — keyed by
 ;; [method uri] — stay an O(1) hash lookup on the hot path. Pattern
@@ -26,9 +28,11 @@
   ([method uri handler]
    (register-route! method uri handler nil))
   ([method uri handler scope]
+   (register-route! method uri handler scope false))
+  ([method uri handler scope public]
    (if (pattern-string? uri)
      (let [pattern (clout/route-compile uri)
-           entry   {:method method :uri uri :pattern pattern :handler handler :scope scope}]
+           entry   {:method method :uri uri :pattern pattern :handler handler :scope scope :public public}]
        (swap! *registry*
               (fn [reg]
                 (update reg :patterns
@@ -38,7 +42,7 @@
                               vec)))))
        [method uri])
      (do
-       (swap! *registry* assoc-in [:exact [method uri]] {:handler handler :scope scope})
+       (swap! *registry* assoc-in [:exact [method uri]] {:uri uri :handler handler :scope scope :public public})
        [method uri]))))
 
 (defn- maybe-resolve [sym]
@@ -49,21 +53,44 @@
    `{:method :get :path \"/x\" :handler isaac.foo/handler}`. Both
    literal paths and clout patterns (`/foo/:bar`, `/hooks/*`) flow
    through register-route!. `:method` may be `:*` for any-method."
-  [{:keys [method path handler scope]}]
-  (register-route! method path (maybe-resolve handler) scope))
+  [{:keys [method path handler scope public]}]
+  (register-route! method path (maybe-resolve handler) scope public))
 
 (declare built-in-routes method-matches?)
 
+(defn matched-route [request]
+  (let [{:keys [exact patterns]} @*registry*]
+    (or (get exact [(:request-method request) (:uri request)])
+        (get built-in-routes [(:request-method request) (:uri request)])
+        (some (fn [{:keys [pattern method] :as entry}]
+                (when (and (method-matches? method (:request-method request))
+                           (clout/route-matches pattern request))
+                  entry))
+              patterns))))
+
 (defn required-scope [request]
-  (let [{:keys [exact patterns]} @*registry*
-        exact-entry (or (get exact [(:request-method request) (:uri request)])
-                        (get built-in-routes [(:request-method request) (:uri request)]))
-        pattern-entry (some (fn [{:keys [pattern method] :as entry}]
-                              (when (and (method-matches? method (:request-method request))
-                                         (clout/route-matches pattern request))
-                                entry))
-                            patterns)]
-    (or (:scope exact-entry) (:scope pattern-entry) :*)))
+  (or (:scope (matched-route request)) :*))
+
+(defn declared-public-paths []
+  (let [{:keys [exact patterns]} @*registry*]
+    (set (concat (keep (fn [[[_ path] entry]] (when (:public entry) path)) exact)
+                 (keep (fn [entry] (when (:public entry) (:uri entry))) patterns)))))
+
+(defn open-public-paths [cfg]
+  (set/intersection (declared-public-paths) (get-in cfg [:http :public] #{})))
+
+(defn log-public-routes! [cfg]
+  (doseq [path (sort (open-public-paths cfg))]
+    (log/info :http/public-route :path path)))
+
+(defn validate-public-paths [{:keys [config module-index]}]
+  (let [declared (->> (vals module-index)
+                      (mapcat #(get-in % [:manifest :isaac.http/route]))
+                      (filter :public)
+                      (map :path)
+                      set)]
+    {:warnings (mapv (fn [path] {:key "http.public" :value (str path " is not declared public")})
+                     (sort (remove declared (get-in config [:http :public] #{}))))}))
 
 (defn route-registered? [method uri]
   (let [{:keys [exact patterns]} @*registry*]

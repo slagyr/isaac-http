@@ -9,6 +9,7 @@
     [isaac.foundation.config.runtime :as runtime]
     [isaac.foundation.fs :as fs]
     [isaac.http.http :as http]
+    [isaac.http.routes :as routes]
     [isaac.foundation.logger :as log]))
 
 (defn -registries
@@ -31,6 +32,7 @@
           host          (host-context config* root opts)]
       (runtime/install! {:config config* :registries registries :host host})
       (runtime/install-config-berths! {:config config* :module-index module-index})
+      (routes/log-public-routes! config*)
       (reset! running* {:host       host
                         :registries registries})
       this))

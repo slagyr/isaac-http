@@ -80,6 +80,20 @@
                                    :headers {"authorization" "Bearer eyJ.payload.sig"}})]
             (should= 401 (:status response))))))
 
+    (it "never verifies a bearer or supplies its principal on an opened public route"
+      (let [seen (atom nil)
+            config {:http {:public #{"/shell/*"} :auth {:token "marigold"}}}
+            request {:request-method :get :uri "/shell/index.html"
+                     :headers {"authorization" "Bearer marigold"}}]
+        (with-redefs [isaac.http.routes/matched-route (constantly {:uri "/shell/*" :public true})
+                      isaac.http.auth/authenticate (fn [& _] (throw (ex-info "verified" {})))]
+          (let [response ((sut/create-handler {:cfg config :handler (fn [req]
+                                                                  (reset! seen req)
+                                                                  {:status 200})}) request)]
+            (should= 200 (:status response))
+            (should-be-nil (:isaac/principal @seen))
+            (should= true (:isaac.http/public @seen))))))
+
     (it "maps a handler scope refusal to 403"
       (let [handler  (sut/create-handler
                        {:cfg {:http {:auth {:principals
