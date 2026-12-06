@@ -809,7 +809,8 @@
       (fn []
         (let [resp (if (use-direct-http?)
                      (direct-response {:request-method method-kw
-                                       :uri            path
+                                       :uri            (first (str/split path #"\?" 2))
+                                       :query-string   (second (str/split path #"\?" 2))
                                        :headers        (direct-headers headers)
                                        :remote-addr    "127.0.0.1"})
                      (let [opts {:headers headers}]

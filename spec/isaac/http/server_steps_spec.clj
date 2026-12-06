@@ -26,6 +26,15 @@
   ;; Loading isaac.http.server-steps (the sut require above) registers the
   ;; foundation post-write hook, so a foundation isaac-file write notifies the
   ;; running config-change source — the server side of the notify seam.
+  (it "routes a direct request with a query string by path alone"
+    (g/assoc! :server-port 0)
+    (let [request (atom nil)]
+      (with-redefs-fn {(ns-resolve 'isaac.http.server-steps 'direct-response)
+                       (fn [r] (reset! request r) {:status 200})}
+        #(sut/get-request "/lido/api/sessions?q=HARBOR"))
+      (should= "/lido/api/sessions" (:uri @request))
+      (should= "q=HARBOR" (:query-string @request))))
+
   (it "fires the config change source when an isaac file is written"
     (let [source (runtime/memory-source "/target/test-state")]
       (runtime/start! source)
