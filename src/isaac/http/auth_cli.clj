@@ -147,10 +147,14 @@
 (defn- oidc-row [rule cfg last-used]
   (let [principal (:principal rule)
         rule      (or (oidc/resolve-rule rule cfg) rule)
-        n         (clojure.core/name (or (:name principal) (:id rule) :oidc))]
+        n         (clojure.core/name (or (:name principal) (:id rule) :oidc))
+        claim     (:name-claim principal)
+        allowed   (get-in rule [:claims (keyword claim)])]
     {:name      (str n " (oidc)")
      :scopes    (format-scopes (:scopes principal))
-     :expires   (str (or (:issuer rule) "-") " " (or (:audience rule) "-"))
+     :expires   (str (or (:issuer rule) "-") " " (or (:audience rule) "-")
+                     (when claim (str " named by " (name claim) " "
+                                      (str/join ", " (sort (map str (if (set? allowed) allowed [allowed])))))))
      :last-used (last-used-for last-used n)}))
 
 (defn list-rows [load-result]

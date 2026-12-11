@@ -78,6 +78,30 @@
     (let [token (fx/sign-rs256 (:private @rsa) @header (fx/claims {:email "someone-else@harbor.test"}))]
       (should= :claims (:reason (sut/verify token (fx/rule) {})))))
 
+  (it "admits any email on a rule's allow-list and names the verified caller"
+    (let [rule (-> (fx/rule)
+                   (assoc :id :lantern-staff :claims {:email #{"ada@harbor.test" "grace@harbor.test"}
+                                                       :email_verified true})
+                   (assoc :principal {:name-claim :email :scopes #{:google/push}}))
+          token (fn [email] (fx/sign-rs256 (:private @rsa) @header
+                                           (fx/claims {:email email :name "Ada Lovelace" :picture "https://photo.test/ada"})))]
+      (should= {:name "ada@harbor.test" :via :lantern-staff :email "ada@harbor.test"
+                :display-name "Ada Lovelace" :picture "https://photo.test/ada"}
+               (select-keys (sut/verify (token "ada@harbor.test") rule {})
+                            [:name :via :email :display-name :picture]))
+      (should= "grace@harbor.test" (:name (sut/verify (token "grace@harbor.test") rule {})))
+      (should= :claims (:reason (sut/verify (token "mallory@harbor.test") rule {})))))
+
+  (it "refuses a missing naming claim even when other claims match"
+    (let [rule (assoc (fx/rule) :principal {:name-claim :sub :scopes #{:google/push}})
+          token (fx/sign-rs256 (:private @rsa) @header (fx/claims {}))]
+      (should= :claims (:reason (sut/verify token rule {})))))
+
+  (it "keeps an exact claim match and names a fixed principal"
+    (let [token (fx/sign-rs256 (:private @rsa) @header (fx/claims {}))]
+      (should= :google-pubsub (:name (sut/verify token (fx/rule) {})))
+      (should= :claims (:reason (sut/verify token (assoc-in (fx/rule) [:claims :email] "other") {})))))
+
   (it "refreshes JWKS once on an unknown kid then accepts"
     (let [token (fx/sign-rs256 (:private @rsa) @header (fx/claims {}))
           hits  (atom 0)]

@@ -20,7 +20,6 @@ Feature: People sign in through an OIDC trust rule
     And the JWKS stub serves the issuer key
     And a fixture route GET "/fixture/scoped" requires scope "google/push"
 
-  @wip
   Scenario: two people admitted by one rule are two principals, each named by their email
     Given the Isaac server is started
     And a signed JWT bearer with claims:
@@ -36,7 +35,6 @@ Feature: People sign in through an OIDC trust rule
       | :http/request | ada@harbor.test   | lantern-staff | /fixture/scoped |
       | :http/request | grace@harbor.test | lantern-staff | /fixture/scoped |
 
-  @wip
   Scenario: an email that is not on the rule's list is refused with 401 :claims
     Given the Isaac server is started
     And a signed JWT bearer with claims:
@@ -47,7 +45,6 @@ Feature: People sign in through an OIDC trust rule
       | event         | reason  |
       | :auth/refused | :claims |
 
-  @wip
   Scenario: auth list shows a rule that names people by a claim
     When isaac is run with "http auth list"
     Then the exit code is 0

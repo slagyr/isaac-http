@@ -116,6 +116,16 @@
       (should= 1 exit)
       (should (str/includes? (str error) "ghost"))))
 
+  (it "lists a claim-named rule with the allowed people"
+    (let [rule {:id :lantern-staff :issuer "lantern" :audience "push"
+                :claims {:email #{"ada@harbor.test" "grace@harbor.test"}}
+                :principal {:name-claim :email :scopes #{:google/push}}}
+          row (first (sut/list-rows {:config {:http {:auth {:identity {:lantern-staff (dissoc rule :id)}}}}}))]
+      (should= "lantern-staff (oidc)" (:name row))
+      (should (str/includes? (pr-str row) "named by email"))
+      (should (str/includes? (pr-str row) "ada@harbor.test"))
+      (should (str/includes? (pr-str row) "grace@harbor.test"))))
+
   (it "list rows name scopes expiry and never, without hash or secret"
     (mutate/set-config root "http.auth.principals.ci"
                        {:hash (auth/sha256 "ci-secret") :scopes #{:hail/send} :expires "2027-01-31"}

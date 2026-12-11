@@ -163,7 +163,7 @@ usually tells you which side of the problem you're on.
 issuer, JWKS URL, audience, required claims, and the principal a matching
 token becomes — at the `:isaac.http/identity` berth; isaac-http owns only
 the verification crypto (compact JWS against a JWKS document: RS256 and
-ES256, `iss`/`aud`/`exp`/`nbf`/`iat` with clock skew, exact claim match). A
+ES256, `iss`/`aud`/`exp`/`nbf`/`iat` with clock skew, exact claim match, or set membership when a claim rule holds a set). A
 rule's `:issuer`/`:audience`/`:claims` values may be a **config ref** — a
 vector path resolved against live config — so a module's manifest can trust
 "whatever audience this deployment configured" without hard-coding a value;
@@ -171,6 +171,16 @@ a rule with an unresolved ref verifies nothing and is silently inert. An
 operator can also declare or override a trust rule directly at
 `config:http.auth.identity`, keyed by rule id, with the same shape modules
 contribute — an entry here whose id matches a registered rule replaces it.
+
+For example `:claims {:email #{"ada@harbor.test" "grace@harbor.test"}}`
+admits either email, while other values (including booleans) still match exactly.
+Use `:principal {:name-claim :email :scopes #{:google/push}}` to give each admitted
+person a distinct principal named from the verified token's email. A rule needs
+`:name` or `:name-claim`. The request principal carries `:via` (the rule id),
+`:email`, `:display-name` (from `name`), and `:picture` when present in the
+verified token; a bearer-hash principal has `:via :token`. `:http/request` logs
+`:via` alongside the principal name. `isaac http auth list` displays the
+claim-named rule and its allowed values.
 
 A JWT-shaped bearer is tried against every registered/configured rule
 **before** bearer-hash principals. A hit becomes a principal with `:oidc? true` (marking it as identity-derived

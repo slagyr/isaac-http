@@ -85,7 +85,7 @@
     (reset! jwks-flagged* {}))
   (when (and (seq (str root)) (principal-name principal))
     (let [pname  (principal-name principal)
-          kw     (keyword pname)
+          kw     (if (re-find #"[@]" pname) pname (keyword pname))
           stored (read-last-used root)
           first? (not (contains? stored kw))]
       (when (due-to-write? pname)

@@ -404,6 +404,13 @@
 (defn signed-jwt-bearer [kind]
   (oidc-fixture/signed-token kind))
 
+(declare table->kv-rows)
+
+(defn signed-jwt-bearer-with-claims [table]
+  (oidc-fixture/signed-token-with-claims
+    (into {} (map (fn [[k v]] [(keyword k) (case v "true" true "false" false v)])
+                  (table->kv-rows table)))))
+
 (defn jwks-fetch-count-is [n]
   (g/should= (long n) (long (oidc-fixture/jwks-hit-count))))
 
@@ -1120,6 +1127,9 @@
 
 (defgiven "the JWKS stub misses the kid then serves it"
   isaac.http.server-steps/jwks-stub-misses-then-serves)
+
+(defgiven "a signed JWT bearer with claims:"
+  isaac.http.server-steps/signed-jwt-bearer-with-claims)
 
 (defgiven "a signed JWT bearer of kind {kind:string}"
   isaac.http.server-steps/signed-jwt-bearer)

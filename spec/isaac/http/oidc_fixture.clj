@@ -183,6 +183,11 @@
   (let [full {:keys [(rsa-jwk (:public (ensure-keys!)) kid)]}]
     (serve-jwks! (fn [hit] {:status 200 :body (if (= 1 hit) {:keys []} full) :headers {}}))))
 
+(defn signed-token-with-claims [overrides]
+  (let [token (sign-rs256 (:private (ensure-keys!)) {:kid kid} (claims overrides))]
+    (swap! state* assoc :token token)
+    token))
+
 (defn signed-token [kind]
   (let [k         (ensure-keys!)
         priv      (if (= "foreign-key" kind) (:private (generate-rsa)) (:private k))

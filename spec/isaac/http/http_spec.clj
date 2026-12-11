@@ -69,6 +69,24 @@
             (should= 200 (:status response))
             (should= :google-pubsub (get-in response [:isaac/principal :name]))))))
 
+    (it "hands verified identity claims and the rule id to a handler and logs via"
+      (let [rule {:id :lantern-staff :issuer "https://accounts.lantern.test"}
+            seen (atom nil)]
+        (with-redefs [isaac.http.auth/identity-verifiers (constantly [rule])
+                      isaac.http.oidc/jwt-shaped? (constantly true)
+                      isaac.http.oidc/verify (fn [_ _ _] {:name "ada@harbor.test" :via :lantern-staff
+                                                          :email "ada@harbor.test" :display-name "Ada"
+                                                          :picture "https://photo.test" :scopes #{:*} :oidc? true})]
+          (let [handler (sut/create-handler {:handler (fn [request] (reset! seen (:isaac/principal request))
+                                                        {:status 200})})
+                response (handler {:request-method :get :uri "/status"
+                                   :headers {"authorization" "Bearer eyJ.payload.sig"}})]
+            (should= {:name "ada@harbor.test" :via :lantern-staff :email "ada@harbor.test"
+                      :display-name "Ada" :picture "https://photo.test" :scopes #{:*}}
+                     @seen)
+            (should= @seen (:isaac/principal response))
+            (should (some #(and (= :http/request (:event %)) (= :lantern-staff (:via %))) @log/captured-logs))))))
+
     (it "refuses a JWT that fails signature with 401 :reason :signature"
       (let [rule {:issuer "https://accounts.lantern.test"
                   :principal {:name :google-pubsub :scopes #{:*}}}]

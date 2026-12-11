@@ -114,7 +114,7 @@
                             [(secure= (:hash principal) candidate) name principal])
                           (principals cfg))]
       (some (fn [[match? name principal]]
-              (when match? (assoc principal :name name)))
+              (when match? (assoc principal :name name :via :token)))
             matches))))
 
 (defn authorized? [principal scope]
@@ -167,10 +167,16 @@
        (mapcat
          (fn [[id rule]]
            (let [prefix (str "http.auth.identity." (clojure.core/name id))]
-             (for [rule-key required-rule-keys
-                   :when (nil? (get rule rule-key))]
-               {:key   (str prefix "." (clojure.core/name rule-key))
-                :value "must be present"})))
+             (concat
+               (for [rule-key required-rule-keys
+                     :when (nil? (get rule rule-key))]
+                 {:key   (str prefix "." (clojure.core/name rule-key))
+                  :value "must be present"})
+               (when (and (map? (:principal rule))
+                          (not (or (some? (get-in rule [:principal :name]))
+                                   (some? (get-in rule [:principal :name-claim])))))
+                 [{:key (str prefix ".principal.name")
+                   :value "name or name-claim must be present"}]))))
          rules))}))
 
 (defn require-scope! [request scope]

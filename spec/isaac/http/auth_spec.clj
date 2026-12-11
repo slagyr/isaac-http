@@ -91,6 +91,17 @@
                {:config {:http {:auth {:identity {:lantern-ci {:issuer "https://accounts.lantern.test"
                                                                :principal {:name :lantern-ci}}}}}}})))
 
+  (it "requires either a fixed name or a name claim on a trust rule"
+    (should= {:errors [{:key "http.auth.identity.lantern-ci.principal.name" :value "name or name-claim must be present"}]}
+             (sut/validate-identity-rules
+               {:config {:http {:auth {:identity {:lantern-ci {:issuer "lantern" :jwks "certs"
+                                                               :audience "push" :principal {:scopes #{:push}}}}}}}})))
+
+  (it "marks a bearer-hash principal as admitted via token"
+    (should= :token (:via (sut/authenticate
+                            {:http {:auth {:principals {:ci {:hash (sut/sha256 "secret") :scopes #{:*}}}}}}
+                            "secret"))))
+
   (it "rejects malformed expiration dates safely"
     (should (sut/expired? "not-a-date")))
 

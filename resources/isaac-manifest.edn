@@ -67,10 +67,11 @@
                                                                                        :schema {:issuer    {:type :any :description "Issuer the JWT's iss must equal"}
                                                                                                 :jwks      {:type :any :description "JWKS document URL for the issuer's signing keys"}
                                                                                                 :audience  {:type :any :description "Audience the JWT's aud must contain"}
-                                                                                                :claims    {:type :any :description "Claims the JWT must match exactly"}
+                                                                                                :claims    {:type :any :description "Claims the JWT must match exactly (a set admits any member)"}
                                                                                                 :principal {:type :map
                                                                                                             :description "Identity a matching JWT is accepted as"
-                                                                                                            :schema {:name    {:type :keyword :validations [:present?] :description "Principal name a matching JWT authenticates as"}
+                                                                                                            :schema {:name    {:type :any :description "Fixed principal name a matching JWT authenticates as (alternative to name-claim)"}
+                                                                                                                     :name-claim {:type :keyword :description "Claim naming each matching JWT principal (alternative to name)"}
                                                                                                                      :scopes  {:type :any :validations [:keyword-set?] :description "Scopes granted to a JWT that matches this rule"}
                                                                                                                      :expires {:type :string :description "ISO date or instant after which this rule's principal is refused"}}}}}}
                                                               :alerts {:type        :map

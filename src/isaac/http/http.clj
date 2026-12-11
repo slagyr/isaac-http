@@ -115,7 +115,7 @@
             (when-not public?
               (audit/remember-principal! principal)
               (audit/record-use! cfg (or (nexus/get :root) (:root cfg) (:root opts)) principal))
-            (let [identity (when-not public? (some-> principal (select-keys [:name :scopes])))
+            (let [identity (when-not public? (some-> principal (select-keys [:name :scopes :via :email :display-name :picture])))
                   response (invoke-handler handler (cond-> request
                                                      identity (assoc :isaac/principal identity)
                                                      public? (assoc :isaac.http/public true)))]
@@ -158,10 +158,10 @@
       (try
         (let [response  (handler request)
               ms        (- (System/currentTimeMillis) start)
-              principal (or (get-in response [:isaac/principal :name])
-                            (get-in request [:isaac/principal :name]))]
+              identity  (or (:isaac/principal response) (:isaac/principal request))
+              principal (:name identity)]
           (log/info :http/request :method method :uri uri :status (:status response) :ms ms :client client
-                    :principal principal :public (:isaac.http/public response))
+                    :principal principal :via (:via identity) :public (:isaac.http/public response))
           (log/debug :server/response-sent :method method :uri uri :status (:status response) :ms ms :client client)
           response)
         (catch Exception e

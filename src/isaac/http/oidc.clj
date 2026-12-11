@@ -196,7 +196,8 @@
 
 (defn- claim-matches? [payload expected]
   (every? (fn [[k v]]
-            (= v (get payload k (get payload (keyword k)))))
+            (let [actual (get payload k (get payload (keyword k)))]
+              (if (set? v) (contains? v actual) (= v actual))))
           expected))
 
 (defn- skew-s [opts]
@@ -234,8 +235,16 @@
     (when-not (some unresolved? (vals resolved))
       (merge rule resolved))))
 
-(defn- accepted [rule]
-  (merge (:principal rule) {:oidc? true}))
+(defn- accepted [rule payload]
+  (let [principal (:principal rule)
+        name-claim (:name-claim principal)]
+    (cond-> (-> principal
+                (dissoc :name-claim)
+                (assoc :oidc? true :via (or (:id rule) (:issuer rule))))
+      name-claim (assoc :name (get payload (keyword name-claim)))
+      (:email payload) (assoc :email (:email payload))
+      (:name payload) (assoc :display-name (:name payload))
+      (:picture payload) (assoc :picture (:picture payload)))))
 
 (defn verify
   "Verify compact JWT `token` against a data-shaped trust `rule`.
@@ -276,7 +285,9 @@
             (and iat (< now (- iat skew)))
             (refused :nbf)
 
-            (not (claim-matches? payload (or (:claims rule) {})))
+            (or (not (claim-matches? payload (or (:claims rule) {})))
+                (and (get-in rule [:principal :name-claim])
+                     (not (some-> (get payload (keyword (get-in rule [:principal :name-claim]))) str not-empty))))
             (refused :claims)
 
             :else
@@ -285,7 +296,7 @@
                 (= :unavailable jwk) (refused :jwks-unavailable)
                 (= :unknown-kid jwk) (refused :signature)
                 (and (#{"RS256"} alg) (verify-rs256 signing-input sig jwk))
-                (accepted rule)
+                (accepted rule payload)
                 (and (#{"ES256"} alg) (verify-es256 signing-input sig jwk))
-                (accepted rule)
+                (accepted rule payload)
                 :else (refused :signature)))))))))
