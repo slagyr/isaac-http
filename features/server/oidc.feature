@@ -220,7 +220,6 @@ Feature: OIDC/JWT identity (isaac-4sqh)
   # names is judged by that rule; the other rule's audience refusal does not
   # stand in for the real reason.
 
-  @wip
   Scenario: an expired token is refused as expired when another rule trusts the same issuer for a different audience
     Given config:
       | http.auth.identity.lantern-staff.issuer                | https://accounts.lantern.test       |

@@ -60,7 +60,9 @@
           hits     (keep (fn [rule] (oidc/verify bearer rule opts)) (oidc-rules cfg))
           accepted (first (remove :reason hits))
           refused  (remove #(= :issuer (:reason %)) (filter :reason hits))]
-      (or accepted (first refused)))))
+      (or accepted
+          (first (remove #(= :audience (:reason %)) refused))
+          (first refused)))))
 
 (defn- verified-identity [request]
   (some #(% request) (code-verifiers)))

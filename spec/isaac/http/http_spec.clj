@@ -98,6 +98,27 @@
                                    :headers {"authorization" "Bearer eyJ.payload.sig"}})]
             (should= 401 (:status response))))))
 
+    (it "reports expiry from the matching audience instead of another rule's audience refusal"
+      (let [rules [{:id :push} {:id :people}]]
+        (with-redefs [isaac.http.auth/identity-rules (constantly rules)
+                      isaac.http.oidc/jwt-shaped? (constantly true)
+                      isaac.http.oidc/verify (fn [_ rule _]
+                                               {:reason (if (= :push (:id rule)) :audience :expired)})]
+          (let [response ((sut/create-handler) {:request-method :get :uri "/status"
+                                                 :headers {"authorization" "Bearer eyJ.payload.sig"}})]
+            (should= 401 (:status response))
+            (should= :expired (:reason (first (filter #(= :auth/refused (:event %)) @log/captured-logs))))))))
+
+    (it "reports audience when no rule's audience matches"
+      (let [rules [{:id :push} {:id :people}]]
+        (with-redefs [isaac.http.auth/identity-rules (constantly rules)
+                      isaac.http.oidc/jwt-shaped? (constantly true)
+                      isaac.http.oidc/verify (fn [_ _ _] {:reason :audience})]
+          (let [response ((sut/create-handler) {:request-method :get :uri "/status"
+                                                 :headers {"authorization" "Bearer eyJ.payload.sig"}})]
+            (should= 401 (:status response))
+            (should= :audience (:reason (first (filter #(= :auth/refused (:event %)) @log/captured-logs))))))))
+
     (it "never verifies a bearer or supplies its principal on an opened public route"
       (let [seen (atom nil)
             config {:http {:public #{"/shell/*"} :auth {:token "marigold"}}}
