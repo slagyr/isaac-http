@@ -213,3 +213,29 @@ Feature: OIDC/JWT identity (isaac-4sqh)
       | pattern                                  |
       | http\.auth\.identity\.lantern-ci.*jwks   |
     And the exit code is 1
+
+  # --- two rules trust one issuer ----------------------------------------------
+  # A host may trust one issuer twice: a module's rule for a push door and an
+  # operator's rule for people signing in. A token that one rule's audience
+  # names is judged by that rule; the other rule's audience refusal does not
+  # stand in for the real reason.
+
+  @wip
+  Scenario: an expired token is refused as expired when another rule trusts the same issuer for a different audience
+    Given config:
+      | http.auth.identity.lantern-staff.issuer                | https://accounts.lantern.test       |
+      | http.auth.identity.lantern-staff.jwks                  | https://accounts.lantern.test/certs |
+      | http.auth.identity.lantern-staff.audience              | harbor.apps.lantern.test            |
+      | http.auth.identity.lantern-staff.claims.email_verified | true                                |
+      | http.auth.identity.lantern-staff.principal.name-claim  | email                               |
+      | http.auth.identity.lantern-staff.principal.scopes      | #{:google/push}                     |
+    And the JWKS stub serves the issuer key
+    And a signed JWT bearer with claims:
+      | aud | harbor.apps.lantern.test |
+      | exp | 1                        |
+    And the Isaac server is started
+    When the client sends GET "/fixture/scoped" with the signed JWT
+    Then the response status is 401
+    And the log has entries matching:
+      | event         | reason   |
+      | :auth/refused | :expired |
